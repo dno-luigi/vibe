@@ -43,7 +43,7 @@ export const FAQ = [
   { q: "What can I make?", a: "Link pages, one-page invites, landing pages, mini portfolios, menus, announcements and other focused micro sites." },
   { q: "Can I edit the generated code?", a: "Yes. Edit Markdown, raw HTML and CSS directly, or adjust colour, font and spacing controls." },
   { q: "What can I export?", a: "Copy the code, download a single HTML file or download a ZIP." },
-  { q: "What are the free and paid limits?", a: "Free use has limits and paid access provides more. Exact limits and prices are not yet set." },
+  { q: "What are the free and paid limits?", a: "Free use is three pages a day. Paid access raises that and unlocks the faster models; the paid panel shows the current price before you send anything." },
   { q: "Are custom domains supported?", a: "Custom domain support has not been confirmed." },
   { q: "What happens if generation or publishing is unavailable?", a: "Your text stays in place. You can retry, copy the code or download your work rather than receiving a made-up result." },
   { q: "Will the pages be accessible?", a: "The default output uses semantic HTML and readable contrast. The preview also lets you check phone, tablet and desktop widths, but custom styling still needs review." },
@@ -57,6 +57,6 @@ export const FAQ_JSONLD = {
 
 export const PLANS = {
   free: { title: "Free with limits", body: "Build and preview before signing in. The product will show the applicable limits before an action uses them.", action: "Start building" },
-  paid: { title: "Paid for more", body: "Exact allowances and prices are not yet set.", action: "Ask about paid access" },
+  paid: { title: "Paid for more", body: "More pages and the faster models. Pay by Cash App or Chime; the plan starts the day the payment is confirmed.", action: "See the price and pay" },
   note: "An account is required to publish. Building and previewing can work without one.",
 };

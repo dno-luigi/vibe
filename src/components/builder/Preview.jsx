@@ -3,6 +3,7 @@ import { Smartphone, Tablet, Monitor, Code } from "lucide-react";
 import { cn } from "@wron/kit";
 import { buildDocument, hasCode } from "../../lib/build";
 import { CodeSkeleton, StateMessage, Button } from "../ui";
+import BuildingNote from "./BuildingNote";
 
 const DEVICES = [
   { key: "phone", label: "Phone", width: 390, Icon: Smartphone },
@@ -10,7 +11,7 @@ const DEVICES = [
   { key: "desktop", label: "Desktop", width: null, Icon: Monitor },
 ];
 
-export default function Preview({ project, generating, onOpenSource, banner }) {
+export default function Preview({ project, generating, genSeconds = 0, onOpenSource, banner }) {
   const [device, setDevice] = useState("desktop");
   const [resetKey, setResetKey] = useState(0);
   const [doc, setDoc] = useState({ html: "", error: false });
@@ -52,12 +53,9 @@ export default function Preview({ project, generating, onOpenSource, banner }) {
       {banner}
       <div className="pane-scroll relative min-h-0 flex-1 overflow-auto rounded-theme border border-line bg-[#0E1115]">
         {generating ? (
-          <div className="grid h-full content-center gap-5 p-8" role="status" aria-live="polite">
+          <div className="grid h-full content-center gap-5 p-8">
             <CodeSkeleton rows={3} />
-            <div>
-              <p className="font-[650] text-ink">Building your page...</p>
-              <p className="text-[15px] text-muted">Your prompt is safe while the source is prepared.</p>
-            </div>
+            <BuildingNote seconds={genSeconds} compact />
           </div>
         ) : doc.error ? (
           <div className="grid h-full place-items-center p-6">

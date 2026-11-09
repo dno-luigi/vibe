@@ -9,6 +9,11 @@ import { DEFAULT_VIBE_ID } from "../data/vibes";
   - chosen vibe and editor layout remembered between visits
   - builderPath({ prompt, vibe }) builds the link that hands a prompt from Home or Vibes to the Builder:
       /builder?prompt=...&vibe=dark-neon   (Builder reads these with useSearchParams)
+
+  The kit's storage is a string store: localStorage.setItem converts whatever it
+  is given to text, and an object becomes "[object Object]". Everything saved
+  here is JSON-encoded on the way in and decoded on the way out — before this,
+  a reload found "[object Object]" and threw the project away.
 */
 
 const K = {
@@ -18,26 +23,39 @@ const K = {
   layout: "vmb:layout",
 };
 
-export function loadProject() {
-  const p = storage.get(K.project);
-  if (p && typeof p === "object") return { ...emptyProject(p.vibe), ...p };
-  if (typeof p === "string") {
-    try { return { ...emptyProject(), ...JSON.parse(p) }; } catch { /* ignore */ }
+function read(key, fallback) {
+  const raw = storage.get(key);
+  if (raw == null) return fallback;
+  if (typeof raw === "object") return raw; // already decoded (in-memory fallback)
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed == null ? fallback : parsed;
+  } catch {
+    return fallback; // not ours, or written by an older build: treat as absent
   }
+}
+
+function write(key, value) {
+  try {
+    storage.set(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false; // storage full or blocked
+  }
+}
+
+export function loadProject() {
+  const p = read(K.project, null);
+  if (p && typeof p === "object") return { ...emptyProject(p.vibe), ...p };
   return null;
 }
 
 export function saveProject(p) {
-  try {
-    storage.set(K.project, { ...p, savedAt: new Date().toISOString() });
-    return true;
-  } catch {
-    return false;
-  }
+  return write(K.project, { ...p, savedAt: new Date().toISOString() });
 }
 
 export function loadVersions() {
-  const v = storage.get(K.versions);
+  const v = read(K.versions, []);
   return Array.isArray(v) ? v : [];
 }
 
@@ -45,9 +63,7 @@ export function pushVersion(p, label) {
   const list = loadVersions();
   const entry = { id: Date.now().toString(36), at: new Date().toISOString(), label: label || "Saved", project: p };
   const next = [entry, ...list].slice(0, 30);
-  try {
-    storage.set(K.versions, next);
-  } catch { /* storage full */ }
+  write(K.versions, next);
   return next;
 }
 
@@ -56,17 +72,19 @@ export function clearVersions() {
 }
 
 export function getSavedVibe() {
-  return storage.get(K.vibe) || DEFAULT_VIBE_ID;
+  const v = storage.get(K.vibe);
+  return typeof v === "string" && v ? v : DEFAULT_VIBE_ID;
 }
 export function setSavedVibe(id) {
-  storage.set(K.vibe, id);
+  storage.set(K.vibe, String(id));
 }
 
 export function getLayout(fallback) {
-  return storage.get(K.layout) || fallback;
+  const v = read(K.layout, null);
+  return v && typeof v === "object" ? v : fallback;
 }
 export function setLayout(v) {
-  storage.set(K.layout, v);
+  write(K.layout, v);
 }
 
 export function builderPath({ prompt, vibe, auto } = {}) {

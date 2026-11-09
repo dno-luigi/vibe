@@ -19,10 +19,32 @@
       "migrations_dir": "migrations"
     }
   ],
+  // The free counter lives here, not in D1: one key per day per signal, with a
+  // TTL, so a generation costs a KV read instead of a database round trip.
+  "kv_namespaces": [{ "binding": "VIBE", "id": "24ac276da4044755a5756c230f671339" }],
+  // Template bodies (CSS and layout) and the modules for published pages. Both
+  // bindings point at the same bucket; the Worker reads R2 and falls back to
+  // VIBER if that is the name in use.
+  "r2_buckets": [
+    { "binding": "R2", "bucket_name": "vibe" },
+    { "binding": "VIBER", "bucket_name": "vibe" }
+  ],
+  // Published pages are served as their own dynamic worker, not from a table.
+  "worker_loaders": [{ "binding": "LOADER" }],
   "vars": {
-    "AI_DAILY_LIMIT": "20"
-  }
-  // Optional: run AI generation on Cloudflare Workers AI instead of an OpenAI key.
-  // "ai": { "binding": "AI" },
-  // Optional: set AI_MODEL / OPENAI_BASE_URL here; keep keys in `wrangler secret`.
+    // Three free pages a day per household, then an account. Signing in is a
+    // monthly allowance rather than a daily one; a paid plan raises it further.
+    "AI_DAILY_LIMIT": "3",
+    "STARTER_MONTHLY_PAGES": "100"
+  },
+  // Generation runs on OpenRouter through the gateway (worker/gateway.js): free
+  // models for visitors, paid models for signed-in accounts. The AI binding is
+  // kept for other work and only joins generation when AI_FALLBACK=workers-ai.
+  // Optional overrides: OPENROUTER_MODEL, AI_MODEL, AI_MAX_TOKENS.
+  "ai": { "binding": "AI" },
+  // Browser Run: a screenshot of a generated page taken by Cloudflare, for the
+  // visitors whose own browser cannot draw one (every browser on iOS) and for
+  // anyone comparing model output on the same image. quickAction needs a
+  // compatibility date of 2026-03-24 or later, and remote mode under wrangler dev.
+  "browser": { "binding": "BROWSER", "remote": true }
 }

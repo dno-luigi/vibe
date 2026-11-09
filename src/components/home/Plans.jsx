@@ -1,12 +1,10 @@
-import { scrollToSection } from "@wron/kit";
+import { useState } from "react";
 import { PLANS } from "../../data/content";
 import { Button, SectionHeading } from "../ui";
+import PayPanel from "./PayPanel";
 
 export default function Plans() {
-  function askPaid() {
-    window.dispatchEvent(new CustomEvent("vmb:prefill-contact", { detail: "I would like to ask about paid access." }));
-    scrollToSection("contact");
-  }
+  const [payOpen, setPayOpen] = useState(false);
 
   return (
     <section aria-labelledby="plans-title" className="border-t border-line">
@@ -21,11 +19,12 @@ export default function Plans() {
           <div className="border-t border-line p-6 sm:p-8 md:border-l md:border-t-0">
             <h3 className="text-[22px] font-[650] text-ink">{PLANS.paid.title}</h3>
             <p className="mt-2 max-w-[30rem] text-[16px] leading-[1.6] text-muted">{PLANS.paid.body}</p>
-            <Button variant="violet" size="lg" className="mt-6" onClick={askPaid}>{PLANS.paid.action}</Button>
+            <Button variant="violet" size="lg" className="mt-6" onClick={() => setPayOpen(true)}>{PLANS.paid.action}</Button>
           </div>
         </div>
         <p className="mt-4 text-[15px] text-muted">{PLANS.note}</p>
       </div>
+      <PayPanel open={payOpen} onClose={() => setPayOpen(false)} />
     </section>
   );
 }

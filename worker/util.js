@@ -1,5 +1,5 @@
-// Small shared helpers for the Worker: JSON replies, request bodies and the
-// session token the client kit sends as X-Wron-Session.
+// Small shared helpers for the Worker: JSON replies, request bodies, the
+// session token the client kit sends as X-Wron-Session, and the owner gate.
 export const MAX_BODY = 4 * 1024 * 1024; // 4 MB, the same ceiling the client enforces
 
 export function json(data, status = 200) {
@@ -41,4 +41,15 @@ export async function readBody(request) {
   } catch {
     return {};
   }
+}
+
+/**
+ * Owner-only routes: metrics, money, royalty closes. The message says what the
+ * key is for, and a missing key is a configuration problem rather than a denial.
+ */
+export function adminOnly(request, env, what = "do that") {
+  const key = env.ADMIN_KEY;
+  if (!key) return fail(503, "metrics_locked", `Set an ADMIN_KEY secret to ${what}.`);
+  if (request.headers.get("x-admin-key") !== key) return fail(401, "not_allowed", "That admin key is not valid.");
+  return true;
 }

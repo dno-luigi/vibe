@@ -52,7 +52,9 @@ export async function generateSite({ prompt, vibe, current, instruction }) {
   try {
     reply = await ai.chat([{ role: "user", content: user }], { system: SYSTEM });
   } catch (err) {
-    const e = new Error("The page could not be generated. Your prompt is still here.");
+    // The server's message says what actually happened (allowance used up, VPN,
+    // provider down); only fall back to the generic line when there is none.
+    const e = new Error((err && err.message) || "The page could not be generated. Your prompt is still here.");
     e.detail = err && err.message;
     throw e;
   }

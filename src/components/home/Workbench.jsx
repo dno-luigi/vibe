@@ -8,9 +8,6 @@ import { VIBES, DEFAULT_VIBE_ID } from "../../data/vibes";
 import { builderPath, getSavedVibe, setSavedVibe } from "../../lib/project";
 import { heroSignal, countPhrases } from "./heroSignal";
 
-const POSTER =
-  "https://firebasestorage.googleapis.com/v0/b/wron-ai.firebasestorage.app/o/site-assets%2Fsite-1793831811129%2Fab07d53c-3d80-458c-8229-384c25f84877.webp?alt=media&token=232ea72b-753c-4ce9-85da-d761f203f8ad";
-
 const RAIL_ICON = {
   "clean-minimal": <Sparkle className="h-6 w-6" strokeWidth={1.6} aria-hidden="true" />,
   "neo-brutalist": <Square className="h-6 w-6" strokeWidth={1.6} aria-hidden="true" />,
@@ -164,7 +161,6 @@ export default function Workbench() {
         <div className="relative -mx-6 mt-10 h-[540px] min-h-[520px] overflow-visible border-t border-line lg:mx-0 lg:mt-0 lg:h-auto lg:min-h-[620px] lg:border-0">
           <Scene
             load={() => import("../../three/BrowserWindow.jsx")}
-            poster={POSTER}
             className="absolute inset-0"
             lighting="dramatic"
             accent="#2DD4A3"

@@ -12,7 +12,20 @@ import PublishPanel from "../components/builder/PublishPanel";
 import { Button } from "../components/ui";
 import { emptyProject, hasCode } from "../lib/build";
 import { generateSite } from "../lib/generate";
-import { loadProject, saveProject, loadVersions, pushVersion, getSavedVibe, setSavedVibe } from "../lib/project";
+import { checkPage } from "../lib/vision";
+import { loadProject, saveProject, loadVersions, pushVersion, getSavedVibe, setSavedVibe, getLayout, setLayout } from "../lib/project";
+
+// Pane widths, remembered between visits. Clamped so a stored value can never
+// squeeze a pane out of reach.
+const DEFAULT_COLS = { a: 29, b: 33 };
+function safeCols(v) {
+  const clamp = (x, fallback) => {
+    const n = Number(x);
+    return Number.isFinite(n) ? Math.min(50, Math.max(18, n)) : fallback;
+  };
+  const saved = v && typeof v === "object" ? v : {};
+  return { a: clamp(saved.a, DEFAULT_COLS.a), b: clamp(saved.b, DEFAULT_COLS.b) };
+}
 import { DEFAULT_VIBE_ID, VIBES, getVibe, STARTER_MARKDOWN } from "../data/vibes";
 
 function Separator({ label, value, onMove, onKey }) {
@@ -49,12 +62,15 @@ export default function Builder() {
   const [tab, setTab] = useState("markdown");
   const [mtab, setMtab] = useState("prompt");
   const [generating, setGenerating] = useState(false);
+  const [genSeconds, setGenSeconds] = useState(0);
   const [genError, setGenError] = useState(null);
+  const [check, setCheck] = useState(null);
+  const [checking, setChecking] = useState(false);
   const [versions, setVersions] = useState([]);
   const [previewV, setPreviewV] = useState(null);
   const [drawer, setDrawer] = useState(true);
   const [pub, setPub] = useState(false);
-  const [cols, setCols] = useState({ a: 29, b: 33 });
+  const [cols, setCols] = useState(() => safeCols(getLayout(DEFAULT_COLS)));
   const ws = useRef(null);
   const editorRef = useRef(null);
   const lastRun = useRef(null);
@@ -98,7 +114,9 @@ export default function Builder() {
 
   const runGenerate = useCallback(async (base, instruction) => {
     lastRun.current = instruction || null;
-    if (!(base.prompt || "").trim()) {
+    // A change request works on the page that is already here, so it needs no
+    // brief of its own; only a first build has to say what the page is.
+    if (!instruction && !(base.prompt || "").trim()) {
       setGenError("Write a few words about the page first.");
       return;
     }
@@ -111,12 +129,35 @@ export default function Builder() {
       apply(next, "");
       setVersions(pushVersion(next, instruction || "Generated from prompt"));
       setMtab("preview");
-    } catch {
-      setGenError(true);
+      toast.success(instruction ? "Change applied to the page." : "Your page is ready.");
+    } catch (err) {
+      // Keep the reason: an allowance, a VPN block and a dead provider used to
+      // all arrive here as the same anonymous "could not be generated".
+      setGenError(err && err.message ? err.message : true);
     } finally {
       setGenerating(false);
     }
   }, [apply]);
+
+  const runCheck = useCallback(async (instruction) => {
+    setChecking(true);
+    setCheck(null);
+    try {
+      const out = await checkPage(projRef.current, { brief: projRef.current.prompt, instruction: instruction || lastRun.current || "" });
+      setCheck(out);
+    } catch (err) {
+      setCheck({ verdict: "error", issues: [], note: (err && err.message) || "The check failed." });
+    } finally {
+      setChecking(false);
+    }
+  }, []);
+
+  const fixIssues = useCallback(() => {
+    const issues = (check && check.issues) || [];
+    if (!issues.length) return;
+    const list = issues.map((i) => "- " + (i.where || "page") + ": " + i.problem + " -> " + i.fix).join("\n");
+    runGenerate(projRef.current, "Fix these visual problems and change nothing else:\n" + list);
+  }, [check, runGenerate]);
 
   useEffect(() => {
     let p = loadProject();
@@ -134,6 +175,16 @@ export default function Builder() {
     if (qp && params.get("auto")) runGenerate(p);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // A visible clock is the honest progress signal: the browser cannot know what
+  // step the model is on, but it can always say how long this has been running.
+  useEffect(() => {
+    if (!generating) return;
+    const started = Date.now();
+    setGenSeconds(0);
+    const timer = setInterval(() => setGenSeconds(Math.floor((Date.now() - started) / 1000)), 500);
+    return () => clearInterval(timer);
+  }, [generating]);
 
   useEffect(() => {
     if (!loaded) return;
@@ -182,6 +233,10 @@ export default function Builder() {
     const w = ws.current?.offsetWidth || 1200;
     setCols((c) => ({ ...c, [key]: Math.min(50, Math.max(18, c[key] + (dx / w) * 100)) }));
   };
+
+  useEffect(() => {
+    setLayout(cols);
+  }, [cols]);
   const keyOf = (key) => (e) => {
     if (e.key === "ArrowLeft") { e.preventDefault(); move(key, -w2px(ws, 2)); }
     if (e.key === "ArrowRight") { e.preventDefault(); move(key, w2px(ws, 2)); }
@@ -217,6 +272,7 @@ export default function Builder() {
                 onPrompt={(v) => setQuiet((p) => ({ ...p, prompt: v }))}
                 onGenerate={() => { setPreviewV(null); runGenerate(projRef.current); }}
                 generating={generating}
+                genSeconds={genSeconds}
                 genError={genError}
                 onRetry={() => runGenerate(projRef.current, lastRun.current)}
                 onKeepEditing={() => { setGenError(null); openSource(); }}
@@ -225,6 +281,10 @@ export default function Builder() {
                 onVibe={onVibe}
                 onToken={(k, v) => apply((p) => ({ ...p, tokens: { ...p.tokens, [k]: v } }), "t-" + k)}
                 hasCode={has}
+                check={check}
+                checking={checking}
+                onCheck={runCheck}
+                onFixIssues={fixIssues}
               />
             </div>
           </div>
@@ -236,7 +296,7 @@ export default function Builder() {
           </div>
           <Separator label="Resize source and preview panes" value={cols.b} onMove={(dx) => move("b", dx)} onKey={keyOf("b")} />
           <div className={cn(pane("preview"), "lg:min-w-0 lg:flex-1")}>
-            <Preview project={shown} generating={generating} onOpenSource={openSource} banner={banner} />
+            <Preview project={shown} generating={generating} genSeconds={genSeconds} onOpenSource={openSource} banner={banner} />
           </div>
         </div>
 
