@@ -46,5 +46,39 @@
   // visitors whose own browser cannot draw one (every browser on iOS) and for
   // anyone comparing model output on the same image. quickAction needs a
   // compatibility date of 2026-03-24 or later, and remote mode under wrangler dev.
-  "browser": { "binding": "BROWSER", "remote": true }
+  "browser": { "binding": "BROWSER", "remote": true },
+  // Service bindings: capabilities borrowed from other Workers in this account,
+  // resolved without a public URL and without a second secret. This list must
+  // stay the full set the deployed Worker carries — a deploy makes this file
+  // authoritative and drops anything it leaves out.
+  //
+  // ORPROXY is the inference door worker/ai.js and worker/vision.js use (it
+  // forwards to AI-PROXY); OPENROUTER_API_KEY remains the fallback when it is not
+  // bound. AI-PROXY and TRUTH are declared because the Worker holds them: TRUTH
+  // is the truth-write service, and neither is called from this repo yet.
+  // AGENT-BROWSING is the reading half, waiting for the pass that will call it.
+  "services": [
+    {
+      "binding": "AGENT-BROWSING",
+      "service": "agent-browsing",
+      "environment": "production",
+      "entrypoint": "default"
+    },
+    {
+      "binding": "AI-PROXY",
+      "service": "ai-proxy",
+      "environment": "production"
+    },
+    {
+      "binding": "ORPROXY",
+      "service": "orproxy",
+      "environment": "production"
+    },
+    {
+      "binding": "TRUTH",
+      "service": "truth",
+      "environment": "production",
+      "entrypoint": "default"
+    }
+  ]
 }

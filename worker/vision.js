@@ -9,6 +9,7 @@
 // problems (it caught a duplicated heading the 4B missed); the 4B is the fast
 // backstop at the same input price.
 import { costOf, recordEvent, resolveIdentity } from "./gateway.js";
+import { OPENROUTER_ORIGIN, hasProxy, proxyChat } from "./orproxy.js";
 import { screenshotProject } from "./shot.js";
 import { fail, json } from "./util.js";
 
@@ -46,8 +47,36 @@ function parseReview(reply) {
   return { verdict: issues.length ? "issues" : "ok", issues };
 }
 
+/** The direct call, used when the account has no ORPROXY binding. */
+async function reviewDirect(env, { model, messages, timeoutMs }) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${OPENROUTER_ORIGIN}/api/v1/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${env.OPENROUTER_API_KEY}` },
+      body: JSON.stringify({
+        model,
+        max_tokens: 1200,
+        temperature: 0.2,
+        response_format: { type: "json_object" },
+        messages,
+      }),
+      signal: controller.signal,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error((data && data.error && data.error.message) || `The vision provider answered ${res.status}.`);
+    const message = (data.choices && data.choices[0] && data.choices[0].message) || {};
+    return { text: message.content || message.reasoning || "", usage: data.usage || null };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function handleVision(request, env, body) {
-  if (!env.OPENROUTER_API_KEY) return fail(503, "ai_not_configured", "Visual checks need an OPENROUTER_API_KEY secret.");
+  if (!env.OPENROUTER_API_KEY && !hasProxy(env)) {
+    return fail(503, "ai_not_configured", "Visual checks need the ORPROXY proxy or an OPENROUTER_API_KEY secret.");
+  }
 
   const identity = env.DB ? await resolveIdentity(request, env.DB) : { tier: "free", userId: null };
   if (!identity.userId) return fail(401, "sign_in_required", "Sign in to run a visual check on a page.");
@@ -74,38 +103,27 @@ export async function handleVision(request, env, body) {
 
   // 2. The look.
   const text = promptFor(String(body.brief || "").slice(0, 2000), String(body.instruction || "").slice(0, 2000));
+  const messages = [{
+    role: "user",
+    content: [{ type: "text", text }, { type: "image_url", image_url: { url: image } }],
+  }];
+  const timeoutMs = Number(env.AI_TIMEOUT_MS || 45000) || 45000;
   let lastError;
 
   for (const model of MODELS) {
     const started = Date.now();
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), Number(env.AI_TIMEOUT_MS || 45000) || 45000);
     try {
-      const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-        method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${env.OPENROUTER_API_KEY}` },
-        body: JSON.stringify({
-          model,
-          max_tokens: 1200,
-          temperature: 0.2,
-          response_format: { type: "json_object" },
-          messages: [{
-            role: "user",
-            content: [{ type: "text", text }, { type: "image_url", image_url: { url: image } }],
-          }],
-        }),
-        signal: controller.signal,
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error((data && data.error && data.error.message) || `The vision provider answered ${res.status}.`);
-
-      const message = (data.choices && data.choices[0] && data.choices[0].message) || {};
-      const parsed = parseReview(message.content || message.reasoning || "");
+      // Same door as generation: the proxy when it is bound, the key when it is
+      // not. Both return { text, usage } so the check below reads one shape.
+      const out = hasProxy(env)
+        ? await proxyChat(env, { model, messages, maxTokens: 1200, temperature: 0.2, timeoutMs })
+        : await reviewDirect(env, { model, messages, timeoutMs });
+      const parsed = parseReview(out.text);
 
       await recordEvent(env, {
         tier: identity.tier, userId: identity.userId, provider: "openrouter-vision", model,
-        ms: Date.now() - started, usage: data.usage || null,
-        cost: costOf(model, data.usage || null), ok: true,
+        ms: Date.now() - started, usage: out.usage || null,
+        cost: costOf(model, out.usage || null), ok: true,
       });
       return json({ verdict: parsed.verdict, issues: parsed.issues, model, capture });
     } catch (err) {
@@ -114,8 +132,6 @@ export async function handleVision(request, env, body) {
         tier: identity.tier, userId: identity.userId, provider: "openrouter-vision", model,
         ms: Date.now() - started, ok: false, error: String((err && err.message) || "").slice(0, 300),
       });
-    } finally {
-      clearTimeout(timer);
     }
   }
 

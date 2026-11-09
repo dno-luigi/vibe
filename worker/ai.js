@@ -15,6 +15,7 @@
 // a new email does not buy a fresh allowance (see abuse.js).
 import { accountPages, freeUsage, paletteSignature, promptSignature, recordFreeUse, recordSignals, signalsFor, styleSignature } from "./abuse.js";
 import { costOf, planFor, recordEvent, resolveIdentity } from "./gateway.js";
+import { hasProxy, proxyChat } from "./orproxy.js";
 import { captureTemplate, parsePage, shouldCapture } from "./templates.js";
 import { fail, json, nowIso } from "./util.js";
 
@@ -30,7 +31,9 @@ function useWorkersAi(env) {
 }
 
 function configured(env) {
-  return !!(env.OPENROUTER_API_KEY || env.OPENAI_API_KEY || (env.AI && useWorkersAi(env)));
+  // The ORPROXY binding is enough on its own: it is the account's inference door
+  // and it holds the key, so a proxy-only deployment needs no secret here.
+  return !!(hasProxy(env) || env.OPENROUTER_API_KEY || env.OPENAI_API_KEY || (env.AI && useWorkersAi(env)));
 }
 
 function clean(messages, system) {
@@ -52,7 +55,7 @@ export async function handleAi(request, env, body) {
     return fail(
       503,
       "ai_not_configured",
-      "AI generation is not connected. Add an OPENROUTER_API_KEY secret (see README.md); Workers AI can serve as an opt-in fallback with AI_FALLBACK=workers-ai.",
+      "AI generation is not connected. Deploy the ORPROXY proxy this account binds, or add an OPENROUTER_API_KEY secret (see README.md); Workers AI can serve as an opt-in fallback with AI_FALLBACK=workers-ai.",
     );
   }
 
@@ -232,7 +235,7 @@ async function ask(env, messages, plan, ctx) {
   const brief = withSchema(messages);
 
   for (const model of plan.models) {
-    if (!env.OPENROUTER_API_KEY) break;
+    if (!env.OPENROUTER_API_KEY && !hasProxy(env)) break;
     const started = Date.now();
     // One deadline for the whole model, repair pass included, so a retry cannot
     // push the visitor's wait past what the tier is allowed.
@@ -351,16 +354,20 @@ async function workersAi(env, messages, model) {
 
 /** One model call with the shape this builder needs: JSON mode, a token ceiling. */
 function askModel({ env, base, key, model, messages, deadline, temperature }) {
+  const timeoutMs = Math.max(5_000, deadline - Date.now());
+  // Without a ceiling the provider picks one, and a page cut in half is not JSON.
+  const maxTokens = Number(env.AI_MAX_TOKENS || 4096) || 4096;
+  // The account's inference door first; the direct provider call is the fallback.
+  if (hasProxy(env)) return proxyChat(env, { model, messages, maxTokens, temperature: temperature ?? 0.8, timeoutMs });
   return openAiCompatible({
     base,
     key,
     model,
     messages,
     temperature,
-    timeoutMs: Math.max(5_000, deadline - Date.now()),
+    timeoutMs,
     jsonMode: wantsJson(model),
-    // Without a ceiling the provider picks one, and a page cut in half is not JSON.
-    maxTokens: Number(env.AI_MAX_TOKENS || 4096) || 4096,
+    maxTokens,
   });
 }
 
